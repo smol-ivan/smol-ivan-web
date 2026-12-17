@@ -11,6 +11,9 @@ importers:
       '@astrojs/check':
         specifier: ^0.9.9
         version: 0.9.10(prettier-plugin-astro@0.14.1)(prettier@3.9.6)(typescript@6.0.3)
+      '@fontsource/iosevka':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource/maple-mono':
         specifier: ^5.3.0
         version: 5.3.0
@@ -450,6 +453,9 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@fontsource/iosevka@5.3.1':
+    resolution: {integrity: sha512-pIHbaABqzTDmBCV/+QfAFZuzLphcJwW1uBlmsMvUJwBbl/L3DDOYsn+b62gRqRSJqsbiipEDSQvGMr2tvRewZQ==}
 
   '@fontsource/maple-mono@5.3.0':
     resolution: {integrity: sha512-8N3FVDWphO/971tZIig9D558j9jf09fWYIXFjgv7DKJEvDjtgfATx1ScWHdTCsf+tufFS5M1bAa4AumVBKPhSQ==}
@@ -2975,6 +2981,8 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
+
+  '@fontsource/iosevka@5.3.1': {}
 
   '@fontsource/maple-mono@5.3.0': {}
 
