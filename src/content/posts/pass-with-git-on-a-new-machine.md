@@ -114,16 +114,16 @@ The habit that saves me from conflicts: **pull before, push after**.
 
 Some commands I use:
 
-| Command | What it does |
-| --- | --- |
-| `pass` | List all entries |
-| `pass show -c path` | Copy the password to the clipboard (cleared after 45 s) |
-| `pass insert path` | Save a password I already have |
-| `pass generate path 24` | Generate a 24 character password |
-| `pass generate -n path 24` | Same, without symbols |
-| `pass edit path` | Open the entry in `$EDITOR` (useful for adding a username or notes) |
-| `pass rm path` | Delete an entry |
-| `pass git log` | History of changes |
+| Command                    | What it does                                                        |
+| -------------------------- | ------------------------------------------------------------------- |
+| `pass`                     | List all entries                                                    |
+| `pass show -c path`        | Copy the password to the clipboard (cleared after 45 s)             |
+| `pass insert path`         | Save a password I already have                                      |
+| `pass generate path 24`    | Generate a 24 character password                                    |
+| `pass generate -n path 24` | Same, without symbols                                               |
+| `pass edit path`           | Open the entry in `$EDITOR` (useful for adding a username or notes) |
+| `pass rm path`             | Delete an entry                                                     |
+| `pass git log`             | History of changes                                                  |
 
 ## 6. Optional: readable diffs
 

@@ -44,11 +44,11 @@ lsblk
 
 My layout is:
 
-| Partition | Size | Type | Mount |
-| --- | --- | --- | --- |
+| Partition   | Size | Type        | Mount   |
+| ----------- | ---- | ----------- | ------- |
 | `nvme0n1p1` | 2 GB | FAT32 (ESP) | `/boot` |
-| `nvme0n1p2` | 8 GB | swap | — |
-| `nvme0n1p3` | rest | ext4 | `/` |
+| `nvme0n1p2` | 8 GB | swap        | —       |
+| `nvme0n1p3` | rest | ext4        | `/`     |
 
 I partition with `cfdisk`, which has a simple menu interface (this **erases the disk**):
 
