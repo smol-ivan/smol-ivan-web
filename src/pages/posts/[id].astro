@@ -170,16 +170,23 @@ import { Icon } from "astro-icon/components";
         padding: 0;
         margin-top: var(--spacing-stack-md);
     }
+    /* Sin flex: con flex cada <code>/<strong> del item se vuelve una
+       columna aparte y el texto no se acomoda en lineas normales. */
     .prose ul li {
-        display: flex;
-        align-items: flex-start;
-        gap: 0.75rem;
+        position: relative;
+        padding-left: 1.75rem;
     }
     /* Simulamos el "→" antes de las listas */
     .prose ul li::before {
         content: "→";
+        position: absolute;
+        left: 0;
         color: var(--color-primary);
         font-weight: bold;
+    }
+    /* Codigo en linea: que palabras largas puedan partirse y no se salgan */
+    .prose :not(pre) > code {
+        overflow-wrap: anywhere;
     }
     .prose pre:not(.mermaid) {
         background-color: #1e1e1e !important;
