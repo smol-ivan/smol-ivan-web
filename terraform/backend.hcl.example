@@ -1,0 +1,2 @@
+# Copy to backend.hcl (git-ignored) and set the shared state bucket.
+bucket = "REPLACE-WITH-SHARED-STATE-BUCKET"
