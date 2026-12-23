@@ -1,109 +1,106 @@
 # Pipelines
 
-All automation lives in [`.github/workflows/`](../.github/workflows/). The flow follows a simple trunk-based model: work happens on a branch, a pull request to `main` is validated, and merging to `main` deploys.
+All automation lives in [`.github/workflows/`](../.github/workflows/). The model is trunk-based: work happens on a branch, a pull request to `main` is validated, and merging to `main` deploys.
 
 ```mermaid
 flowchart LR
-    branch[Feature branch] -->|open PR| integ{Integration}
-    integ -->|fails| fix[Fix and push again]
-    fix --> integ
-    integ -->|passes| merge[Merge to main]
+    branch[Feature branch] -->|open PR| ci{Integration}
+    ci -->|fails| fix[Fix and push again]
+    fix --> ci
+    ci -->|passes| merge[Merge to main]
     merge --> deploy[Deploy]
-    deploy --> prod[(Production EC2)]
-    manual([Manual trigger]) --> mon[Deploy Monitoring]
-    mon --> prod
+    deploy --> s3[(S3)] --> cf[CloudFront]
 ```
 
 ## Integration (`integration.yml`)
 
-**Trigger:** pull request to `main` (`opened`, `reopened`, `ready_for_review`, `synchronize`).
+**Trigger:** pull request to `main` (`opened`, `reopened`, `ready_for_review`, `synchronize`). Permissions: `contents: read`. The jobs are independent and run in parallel.
 
-Its goal is to catch problems before they reach `main`. It has two jobs, and the second runs only if the first passes (`needs: validate-astro`):
+| Job          | What it does                                                                                                                                      |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `build`      | `pnpm install --frozen-lockfile`, `prettier --check .`, `astro check`, `pnpm build`, and checks that `dist/index.html` and `dist/404.html` exist. |
+| `changes`    | Detects whether the PR touches `terraform/**` (`dorny/paths-filter`).                                                                             |
+| `terraform`  | Only if `terraform/**` changed: `fmt -check`, `init -backend=false`, `validate`, and `tflint`. It is skipped, not failed, otherwise.              |
+| `actionlint` | Lints the workflow files.                                                                                                                         |
 
-| Job               | Step                                           | Why                                                                                                                            |
-| ----------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `validate-astro`  | Set up pnpm 9 and Node.js 24 (with pnpm cache) | Same major Node version as local development.                                                                                  |
-|                   | `pnpm install --frozen-lockfile`               | Fails if `pnpm-lock.yaml` is out of sync with `package.json`, so CI never resolves different versions than the ones committed. |
-|                   | `prettier --check .`                           | Formatting is enforced, not suggested.                                                                                         |
-|                   | `pnpm run check` (`astro check`)               | Type checking and Astro-specific diagnostics.                                                                                  |
-| `validate-docker` | `docker build`                                 | Proves the production image still builds. The image is not pushed anywhere.                                                    |
+`--frozen-lockfile` fails if `pnpm-lock.yaml` is out of sync with `package.json`, so CI never resolves different versions than the committed ones. `terraform init -backend=false` means CI validates the code without touching the remote state or needing AWS credentials.
 
-Running the cheap checks first means a formatting error fails in seconds instead of after a full image build.
+`pr-agent.yml` also runs on pull requests and generates the PR description with an LLM. It is unrelated to deploys.
 
 ## Deploy (`deploy.yml`)
 
-**Trigger:** push to `main` (in practice, a merged PR).
+**Trigger:** push to `main`, or manual (`workflow_dispatch`). Pushes that only change `terraform/**` or `**.md` are ignored, since they do not alter the site.
+
+**Concurrency:** group `deploy` with `cancel-in-progress: false`. Two quick merges queue instead of overlapping, and a running deploy is never cut in half.
 
 ```mermaid
 sequenceDiagram
     participant GA as GitHub Actions
-    participant ECR as Amazon ECR
-    participant EC2 as EC2 instance
+    participant STS as AWS STS
+    participant S3 as S3 bucket
+    participant CF as CloudFront
 
-    GA->>GA: Configure AWS credentials (us-west-2)
-    GA->>ECR: docker login
-    GA->>GA: docker build, tag :<sha> and :latest
-    GA->>ECR: docker push :<sha>, :latest
-    GA->>EC2: scp docker-compose.yml to /home/admin/app
-    GA->>EC2: ssh
-    EC2->>ECR: docker login (AWS CLI on the instance)
-    EC2->>EC2: write .env (registry, repository, IMAGE_TAG=<sha>)
-    EC2->>ECR: docker compose pull
-    EC2->>EC2: docker compose up -d
-    EC2->>EC2: docker image prune (older than 72h)
+    GA->>GA: pnpm build, verify dist/
+    GA->>STS: AssumeRoleWithWebIdentity (OIDC token)
+    STS-->>GA: short-lived credentials
+    GA->>S3: sync dist/_astro (immutable, 1 year)
+    GA->>S3: sync the rest (max-age=0, must-revalidate)
+    GA->>CF: create-invalidation /*
+    GA->>CF: wait invalidation-completed
 ```
 
-Key points:
+- **Two syncs, two cache policies.** Astro fingerprints everything in `_astro/`, so those files are cached for a year (`immutable`). HTML and the rest must revalidate. The second sync uses `--exclude "_astro/*"` so its `--delete` does not remove the assets just uploaded.
+- **`--delete`** removes objects that no longer exist in the build.
+- **Invalidation and wait.** `/*` is invalidated and the job waits for it, so a green deploy means visitors already get the new version. The wait needs `cloudfront:GetInvalidation`.
 
-- **The image is built once, in CI.** The server never builds anything, it only pulls. This keeps the `t3.micro` free of build load and guarantees that what was built is what runs.
-- **`IMAGE_TAG` is the commit SHA.** `docker-compose.yml` references `${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}`, so the running container always maps to one exact commit. See [ADR 0004](adr/0004-tag-images-with-commit-sha.md).
-- **The Compose file is shipped on every deploy**, so changes to it (ports, volumes, limits) go through the same review and deploy path as code changes.
-- **`docker image prune`** keeps the disk on the small instance from filling up with old images. Older images are still available in ECR.
+## Repository variables
 
-## Deploy Monitoring (`deploy-monitoring.yml`)
+Set under Settings → Secrets and variables → Actions → **Variables**. They are not secrets (they are identifiers, not credentials), and there are no repository secrets: authentication is OIDC. Values come from the Terraform outputs.
 
-**Trigger:** manual only (`workflow_dispatch`).
+| Variable                     | Terraform output  | Used for                               |
+| ---------------------------- | ----------------- | -------------------------------------- |
+| `AWS_DEPLOY_ROLE_ARN`        | `deploy_role_arn` | Role the workflow assumes.             |
+| `AWS_REGION`                 | n/a (`us-west-2`) | Region for the AWS CLI and the bucket. |
+| `S3_BUCKET`                  | `bucket_name`     | Sync target.                           |
+| `CLOUDFRONT_DISTRIBUTION_ID` | `distribution_id` | Invalidation target.                   |
 
-It copies `docker-compose.monitoring.yml` to the instance, writes the Umami secrets into `.env`, and runs `docker compose pull && up -d` for Uptime Kuma, Umami and Postgres. It does not touch the site.
+## Deploy role
 
-It is manual because the monitoring stack changes rarely and should not restart on every site deploy. See [ADR 0002](adr/0002-separate-monitoring-stack.md).
+Defined in [`terraform/oidc.tf`](../terraform/oidc.tf).
 
-## PR Agent (`pr-agent.yml`)
+**Trust policy:** `sts:AssumeRoleWithWebIdentity` from the shared GitHub OIDC provider, with `aud = sts.amazonaws.com` and `sub = repo:smol-ivan/smol-ivan-web:ref:refs/heads/main`. Only workflows running on `main` of this repo can assume it. PRs and forks cannot.
 
-**Trigger:** pull request events and PR comments.
+**Permissions (least privilege):**
 
-Uses [PR-Agent](https://github.com/the-pr-agent/pr-agent) with Gemini to auto-generate PR descriptions. Automatic review and code suggestions are disabled. It needs `pull-requests: write` and `issues: write`, and nothing else.
+| Statement      | Actions                                                       | Resource              |
+| -------------- | ------------------------------------------------------------- | --------------------- |
+| `ListBucket`   | `s3:ListBucket`                                               | the site bucket       |
+| `WriteObjects` | `s3:PutObject`, `s3:DeleteObject`                             | objects in the bucket |
+| `Invalidate`   | `cloudfront:CreateInvalidation`, `cloudfront:GetInvalidation` | the site distribution |
 
-## Secrets
+No `s3:GetObject` is needed: `sync` lists the bucket and compares. Reads by visitors go through CloudFront's OAC, not this role.
 
-| Secret                                        | Used by                   | Purpose                                 |
-| --------------------------------------------- | ------------------------- | --------------------------------------- |
-| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | Deploy                    | Push images to ECR.                     |
-| `EC2_HOST`                                    | Deploy, Deploy Monitoring | Elastic IP of the instance.             |
-| `EC2_SSH_KEY`                                 | Deploy, Deploy Monitoring | Private key for the `admin` user.       |
-| `UMAMI_DB_PASSWORD` / `UMAMI_APP_SECRET`      | Deploy Monitoring         | Umami database password and app secret. |
-| `GEMINI_API_KEY`                              | PR Agent                  | LLM provider for PR descriptions.       |
+## Why the job does not use `environment`
 
-The instance itself has **no AWS keys**: it pulls from ECR through its IAM instance role (see [Infrastructure](infrastructure.md#iam)).
+When a job declares `environment: X`, GitHub changes the OIDC `sub` claim to `repo:<owner>/<repo>:environment:X`. The trust policy above matches `ref:refs/heads/main`, so adding an environment would make `AssumeRoleWithWebIdentity` fail unless the trust policy were changed too. For a single-environment personal site, branch-based trust is simpler and just as strict: the deploy is already limited to pushes on `main`. If a protected environment (manual approval) is ever wanted, change the `sub` condition to `environment:production` in the same PR.
+
+## Manual deploy
+
+The workflow can be run from the Actions tab (`workflow_dispatch`). To deploy from a laptop, with AWS credentials for the account:
+
+```sh
+nix develop
+pnpm install --frozen-lockfile && pnpm build
+
+aws s3 sync dist/_astro/ "s3://$S3_BUCKET/_astro/" --delete \
+  --cache-control "public,max-age=31536000,immutable"
+aws s3 sync dist/ "s3://$S3_BUCKET/" --delete --exclude "_astro/*" \
+  --cache-control "public,max-age=0,must-revalidate"
+aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION_ID" --paths "/*"
+```
+
+Read the values from `terraform output` in `terraform/`. Your own user needs permissions equivalent to the deploy role.
 
 ## Rolling back
 
-There is no automatic rollback yet. Because every image is tagged with its commit SHA and kept in ECR, rolling back manually is straightforward:
-
-```sh
-ssh admin@<EC2_HOST>
-cd /home/admin/app
-# set IMAGE_TAG to the SHA of the last good commit
-sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=<previous-sha>/' .env
-docker compose -f docker-compose.yml pull
-docker compose -f docker-compose.yml up -d
-```
-
-Alternatively, revert the commit on `main` and let the pipeline deploy it, which keeps `main` and production in sync.
-
-## Known issues
-
-- **The site deploy overwrites `.env`.** `deploy.yml` writes it with `cat > .env`, which removes the Umami variables written by `deploy-monitoring.yml`. Running containers are unaffected (their environment is fixed at creation), but a later manual `docker compose -f docker-compose.monitoring.yml up -d` would start Umami and Postgres without their secrets. Fix: update only the site's keys, the same way the monitoring workflow does, or use one `.env` file per stack.
-- **No concurrency control.** Two merges in quick succession start two deploys that can overlap on the server. A `concurrency` group on the workflow would queue them.
-- **No post-deploy verification.** The pipeline succeeds once `up -d` returns, even if the new container is unhealthy. The container has a `/healthz` healthcheck that the pipeline could wait on.
-- **Static AWS keys and SSH from the internet.** See the roadmap in the [main README](../README.md#known-limitations-and-roadmap).
+There is no automatic rollback. Revert the bad commit on `main` (or `git revert`) and the normal deploy publishes the previous content. The queue means it runs right after any deploy in progress.

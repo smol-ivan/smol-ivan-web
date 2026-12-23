@@ -8,6 +8,8 @@ tags: ["DEVOPS", "INFRASTRUCTURE", "ASTRO"]
 readingTime: "6 min read"
 ---
 
+> **Note:** this post describes the previous architecture (EC2 + Docker), which I have since replaced with S3 + CloudFront. See [ADR 0002](https://github.com/smol-ivan/smol-ivan-web/blob/main/docs/adr/0002-s3-cloudfront-with-oidc.md) for why, and the [`v1-ec2` tag](https://github.com/smol-ivan/smol-ivan-web/tree/v1-ec2) for the code as it was.
+
 Deploying a web application it doesn't seems to difficult, until you steer in that direction ...
 
 Jk that is me begin dramatic, but I am not lying, gettin use to the cloud could be chaotic at the start
