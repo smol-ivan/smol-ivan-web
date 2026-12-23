@@ -41,7 +41,7 @@ data "aws_iam_policy_document" "deploy" {
 
   statement {
     sid       = "Invalidate"
-    actions   = ["cloudfront:CreateInvalidation"]
+    actions   = ["cloudfront:CreateInvalidation", "cloudfront:GetInvalidation"]
     resources = [aws_cloudfront_distribution.site.arn]
   }
 }
