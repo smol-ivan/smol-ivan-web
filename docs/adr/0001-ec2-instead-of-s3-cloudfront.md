@@ -1,6 +1,6 @@
 # 0001. Serve the static site from EC2 instead of S3 + CloudFront
 
-- **Status:** Accepted. Planned to be superseded by a migration to S3 + CloudFront.
+- **Status:** Superseded by [0002](0002-s3-cloudfront-with-oidc.md).
 - **Date:** 2026-07
 
 ## Context
@@ -36,5 +36,7 @@ Run the site on a single EC2 instance, in a Docker container served by nginx, pr
 - A larger attack surface (SSH, an exposed host) for what is static content.
 
 ## Follow-up
+
+_Written when this decision was made. The migration it describes happened: see [ADR 0002](0002-s3-cloudfront-with-oidc.md)._
 
 Migrate the site to S3 + CloudFront with ACM, provisioned with Terraform and deployed with `aws s3 sync` and a cache invalidation. The monitoring stack still needs compute and has to be placed somewhere. See the roadmap in the [main README](../../README.md#known-limitations-and-roadmap).

@@ -6,6 +6,8 @@ tags: ["DEVOPS", "DOCKER", "VPS", "SRE"]
 readingTime: "4 min read"
 ---
 
+> **Note:** this post describes the previous architecture (EC2 + Docker), which I have since replaced with S3 + CloudFront. See [ADR 0002](https://github.com/smol-ivan/smol-ivan-web/blob/main/docs/adr/0002-s3-cloudfront-with-oidc.md) for why, and the [`v1-ec2` tag](https://github.com/smol-ivan/smol-ivan-web/tree/v1-ec2) for the code as it was.
+
 After setting up my personal VPS infrastructure on AWS, I wanted to dive deeper into Site Reliability Engineering (SRE) concepts. Since I was already paying for an EC2 instance (`smol-ivan`) to host my main Astro website, it made sense to utilize the remaining capacity to explore basic service monitoring and analytics.
 
 I decided to self-host two lightweight tools:
