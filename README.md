@@ -138,3 +138,4 @@ Until 2026-12 the site ran on a single EC2 `t3.micro` with Docker Compose: nginx
 - [ ] Pin third-party actions to commit SHAs.
 - [ ] `sitemap.xml` and `robots.txt`.
 - [ ] Bring smol-tube under IaC, using the shared hosted zone.
+- [ ] Uptime monitoring and analytics for the new stack (pending, low priority for now).
